@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 # Food Rescue Network 🥗
 
 > A production-grade, real-time food redistribution platform connecting surplus food donors with NGOs within 5km.
@@ -152,3 +153,6 @@ Food-Rescue-Chain/
 **Backend:** Node.js · Express · MongoDB · Mongoose · Socket.io · JWT · Multer · QRCode · UUID
 
 **Frontend:** React 19 · Vite · Tailwind CSS v4 · Mapbox GL · Socket.io Client · React Router · date-fns · Lucide Icons · react-hot-toast
+=======
+# Food-Rescue-Chain
+>>>>>>> b1cac92f5b44e8533f8a707a7fbdf577c3cceb45

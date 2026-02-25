@@ -1,4 +1,7 @@
-node_modules/
+# MongoDB
+mongodb-local/
+*.log
+data/node_modules/
 .env
 dist/
 uploads/*
