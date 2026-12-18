@@ -14,6 +14,7 @@ const userSchema = new mongoose.Schema({
     name: String, email: String, password: String, role: String,
     organization: String, phone: String,
     location: { type: { type: String, default: 'Point' }, coordinates: [Number] },
+    locationUpdatedAt: Date,
     totalDonations: { type: Number, default: 0 },
     totalPickups: { type: Number, default: 0 },
     totalFoodSaved: { type: Number, default: 0 },
@@ -30,6 +31,7 @@ const donationSchema = new mongoose.Schema({
     imageUrl: String,
     location: { type: { type: String, default: 'Point' }, coordinates: [Number] },
     address: String,
+    seedKey: { type: String, select: false },
     status: { type: String, default: 'available' },
     claimedBy: mongoose.Schema.Types.ObjectId,
     claimedAt: Date, pickedUpAt: Date,
@@ -84,10 +86,7 @@ async function seed() {
         await mongoose.connect(process.env.MONGO_URI || 'mongodb://localhost:27017/food-rescue');
         console.log('✅ Connected to MongoDB');
 
-        // Clear existing data
-        await User.deleteMany({});
-        await Donation.deleteMany({});
-        console.log('🗑️  Cleared existing data');
+        console.log('🔒 Preserving existing users and donations');
 
         // Hash password helper
         const hashPwd = async (pwd) => bcrypt.hash(pwd, 10);
@@ -96,11 +95,16 @@ async function seed() {
         const donors = [];
         for (const d of DEMO_DONORS) {
             const loc = nearby(BANGALORE_CENTER.lat, BANGALORE_CENTER.lng, 2);
-            const user = await User.create({
-                ...d,
-                password: await hashPwd(d.password),
-                location: { type: 'Point', coordinates: [loc.lng, loc.lat] },
-            });
+            let user = await User.findOne({ email: d.email.toLowerCase() });
+            if (!user) {
+                user = await User.create({
+                    ...d,
+                    email: d.email.toLowerCase(),
+                    password: await hashPwd(d.password),
+                    location: { type: 'Point', coordinates: [loc.lng, loc.lat] },
+                    locationUpdatedAt: new Date(),
+                });
+            }
             donors.push(user);
             console.log(`  👤 Donor: ${d.name} (${d.email})`);
         }
@@ -109,11 +113,16 @@ async function seed() {
         const ngos = [];
         for (const n of DEMO_NGOS) {
             const loc = nearby(BANGALORE_CENTER.lat, BANGALORE_CENTER.lng, 3);
-            const user = await User.create({
-                ...n,
-                password: await hashPwd(n.password),
-                location: { type: 'Point', coordinates: [loc.lng, loc.lat] },
-            });
+            let user = await User.findOne({ email: n.email.toLowerCase() });
+            if (!user) {
+                user = await User.create({
+                    ...n,
+                    email: n.email.toLowerCase(),
+                    password: await hashPwd(n.password),
+                    location: { type: 'Point', coordinates: [loc.lng, loc.lat] },
+                    locationUpdatedAt: new Date(),
+                });
+            }
             ngos.push(user);
             console.log(`  🤝 NGO: ${n.name} (${n.email})`);
         }
@@ -130,7 +139,8 @@ async function seed() {
             const expiresAt = new Date(cookedAt.getTime() + 4 * 3600000);
             const loc = nearby(BANGALORE_CENTER.lat, BANGALORE_CENTER.lng, 3.5);
 
-            const donation = await Donation.create({
+            const donation = await Donation.findOneAndUpdate({ seedKey: `active-${i}` }, { $setOnInsert: {
+                seedKey: `active-${i}`,
                 donor: donor._id,
                 donorName: donor.name,
                 donorOrg: donor.organization,
@@ -140,7 +150,7 @@ async function seed() {
                 location: { type: 'Point', coordinates: [loc.lng, loc.lat] },
                 address: `Near ${['MG Road', 'Koramangala', 'Indiranagar', 'Whitefield', 'Jayanagar', 'Marathahalli', 'Electronic City', 'HSR Layout'][i]}, Bangalore`,
                 status: 'available',
-            });
+            } }, { upsert: true, new: true, setDefaultsOnInsert: true });
             donations.push(donation);
         }
         console.log(`\n✅ Created ${donations.length} active donations`);
@@ -157,7 +167,8 @@ async function seed() {
             const loc = nearby(BANGALORE_CENTER.lat, BANGALORE_CENTER.lng, 4);
             const qty = Math.floor(Math.random() * 20) + 5;
 
-            await Donation.create({
+            await Donation.findOneAndUpdate({ seedKey: `completed-${i}` }, { $setOnInsert: {
+                seedKey: `completed-${i}`,
                 donor: donor._id,
                 donorName: donor.name,
                 donorOrg: donor.organization,
@@ -174,7 +185,7 @@ async function seed() {
                 claimedAt: new Date(cookedAt.getTime() + 30 * 60000),
                 pickedUpAt,
                 verifiedPickup: true,
-            });
+            } }, { upsert: true, new: true, setDefaultsOnInsert: true });
         }
         console.log(`✅ Created 15 completed pickups for dashboard stats`);
 
@@ -188,6 +199,7 @@ async function seed() {
 
     } catch (err) {
         console.error('❌ Seed error:', err.message);
+        process.exitCode = 1;
     } finally {
         await mongoose.disconnect();
     }

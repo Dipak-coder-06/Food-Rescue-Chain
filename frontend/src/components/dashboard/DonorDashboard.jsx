@@ -7,19 +7,19 @@ import { formatDistanceToNow } from 'date-fns';
 
 export default function DonorDashboard() {
     const { user } = useAuth();
-    const { myDonations, stats, fetchMyDonations, fetchStats } = useDonations();
+    const { myDonations, myDonationsSummary, loadingMyDonations, myDonationsError, stats, fetchMyDonations, fetchStats } = useDonations();
 
     useEffect(() => {
         fetchMyDonations();
         fetchStats();
-    }, []);
+    }, [fetchMyDonations, fetchStats]);
 
     const myStats = {
-        total: myDonations.length,
-        active: myDonations.filter((d) => d.status === 'available').length,
-        claimed: myDonations.filter((d) => d.status === 'claimed').length,
-        completed: myDonations.filter((d) => d.status === 'picked_up').length,
-        totalKg: myDonations.filter(d => d.status === 'picked_up').reduce((s, d) => s + (d.quantity || 0), 0),
+        total: myDonationsSummary.total,
+        active: myDonationsSummary.active,
+        claimed: myDonationsSummary.claimed,
+        completed: myDonationsSummary.completed,
+        totalKg: myDonationsSummary.savedKg,
     };
 
     const recentDonations = [...myDonations].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt)).slice(0, 5);
@@ -103,7 +103,14 @@ export default function DonorDashboard() {
                     </Link>
                 </div>
 
-                {recentDonations.length === 0 ? (
+                {loadingMyDonations ? (
+                    <p role="status" style={{ color: 'var(--text-secondary)' }}>Loading donations…</p>
+                ) : myDonationsError ? (
+                    <div className="glass-card" role="alert" style={{ padding: 24, textAlign: 'center' }}>
+                        <p style={{ color: 'var(--text-secondary)', marginBottom: 12 }}>{myDonationsError}</p>
+                        <button className="btn-secondary" onClick={fetchMyDonations}>Try again</button>
+                    </div>
+                ) : recentDonations.length === 0 ? (
                     <div className="glass-card" style={{ padding: 40, textAlign: 'center' }}>
                         <div style={{ fontSize: 48, marginBottom: 12 }}>🍽️</div>
                         <p style={{ fontSize: 16, fontWeight: 700, color: 'var(--text-primary)', marginBottom: 8 }}>No donations yet</p>

@@ -43,6 +43,7 @@ const userSchema = new mongoose.Schema(
                 default: [0, 0], // [lng, lat]
             },
         },
+        locationUpdatedAt: { type: Date, default: null },
         // Impact stats
         totalDonations: { type: Number, default: 0 },
         totalPickups: { type: Number, default: 0 },

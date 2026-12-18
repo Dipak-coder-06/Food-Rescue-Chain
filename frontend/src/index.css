@@ -48,6 +48,46 @@ body {
   flex-direction: column;
 }
 
+@media (max-width: 760px) {
+  .topnav {
+    height: auto !important;
+    min-height: 60px;
+    padding: 8px 12px !important;
+    flex-wrap: wrap;
+    row-gap: 8px;
+  }
+
+  .topnav > div:nth-child(2) {
+    order: 3;
+    width: 100%;
+    overflow-x: auto;
+    justify-content: flex-start;
+    scrollbar-width: none;
+  }
+
+  .topnav > div:nth-child(2)::-webkit-scrollbar {
+    display: none;
+  }
+
+  .topnav > div:nth-child(2) > a {
+    flex-shrink: 0;
+  }
+
+  .landing-nav {
+    padding: 0 16px !important;
+  }
+
+  .landing-hero {
+    padding: 72px 18px 56px !important;
+  }
+
+  .landing-stats {
+    grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)) !important;
+    padding: 24px 18px !important;
+    gap: 18px !important;
+  }
+}
+
 /* ─── Scrollbar ─────────────────────────────────────────────────────────── */
 ::-webkit-scrollbar {
   width: 5px;

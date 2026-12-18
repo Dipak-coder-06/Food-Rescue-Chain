@@ -59,7 +59,7 @@ export default function LandingPage() {
         <div style={{ minHeight: '100vh', background: 'var(--bg-primary)', overflowX: 'hidden' }}>
 
             {/* Nav */}
-            <nav style={{
+            <nav className="landing-nav" style={{
                 padding: '0 40px', height: 64, display: 'flex', alignItems: 'center',
                 justifyContent: 'space-between', borderBottom: '1px solid var(--border-subtle)',
                 position: 'sticky', top: 0, zIndex: 100,
@@ -90,7 +90,7 @@ export default function LandingPage() {
             </nav>
 
             {/* Hero */}
-            <section style={{
+            <section className="landing-hero" style={{
                 padding: '100px 40px 80px',
                 textAlign: 'center',
                 position: 'relative',
@@ -170,7 +170,7 @@ export default function LandingPage() {
                 borderTop: '1px solid var(--border-subtle)', borderBottom: '1px solid var(--border-subtle)',
                 background: 'rgba(0,217,126,0.03)',
             }}>
-                <div style={{ maxWidth: 900, margin: '0 auto', padding: '32px 40px', display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 24 }}>
+                <div className="landing-stats" style={{ maxWidth: 900, margin: '0 auto', padding: '32px 40px', display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 24 }}>
                     {stats.map(({ value, label }) => (
                         <div key={label} style={{ textAlign: 'center' }}>
                             <p style={{ fontSize: 28, fontWeight: 800, color: 'var(--text-primary)', fontFamily: "'Space Grotesk', sans-serif" }}>{value}</p>

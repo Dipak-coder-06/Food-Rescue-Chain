@@ -1,5 +1,4 @@
-import { useState, useRef, useCallback } from 'react';
-import { useDonations } from '../../context/DonationContext';
+import { useState, useRef, useCallback, useEffect } from 'react';
 import { QrCode, Camera, X, CheckCircle, Loader2, AlertCircle } from 'lucide-react';
 import toast from 'react-hot-toast';
 import api from '../../services/api';
@@ -12,30 +11,46 @@ export default function QRScanner() {
     const [loading, setLoading] = useState(false);
     const scannerRef = useRef(null);
     const html5QrRef = useRef(null);
+    const scannerTimerRef = useRef(null);
+
+    useEffect(() => () => {
+        window.clearTimeout(scannerTimerRef.current);
+        html5QrRef.current?.clear().catch(() => {});
+    }, []);
 
     const startScanner = useCallback(async () => {
-        const { Html5QrcodeScanner } = await import('html5-qrcode');
-        setScanning(true);
+        try {
+            const { Html5QrcodeScanner } = await import('html5-qrcode');
+            setScanning(true);
 
-        setTimeout(() => {
-            html5QrRef.current = new Html5QrcodeScanner(
-                'qr-reader',
-                { fps: 10, qrbox: { width: 250, height: 250 }, aspectRatio: 1.0 },
-                false
-            );
-
-            html5QrRef.current.render(
-                async (decodedText) => {
-                    await html5QrRef.current?.clear();
+            scannerTimerRef.current = window.setTimeout(() => {
+                try {
+                    html5QrRef.current = new Html5QrcodeScanner(
+                        'qr-reader',
+                        { fps: 10, qrbox: { width: 250, height: 250 }, aspectRatio: 1.0 },
+                        false
+                    );
+                    html5QrRef.current.render(
+                        async (decodedText) => {
+                            await html5QrRef.current?.clear();
+                            setScanning(false);
+                            await processQR(decodedText);
+                        },
+                        () => { /* Camera scan errors are reported by the scanner UI. */ }
+                    );
+                } catch {
                     setScanning(false);
-                    await processQR(decodedText);
-                },
-                (error) => { /* suppress errors */ }
-            );
-        }, 100);
+                    toast.error('Could not start the camera scanner. Check camera permissions.');
+                }
+            }, 100);
+        } catch {
+            setScanning(false);
+            toast.error('Camera scanner is unavailable.');
+        }
     }, []);
 
     const stopScanner = useCallback(async () => {
+        window.clearTimeout(scannerTimerRef.current);
         try {
             await html5QrRef.current?.clear();
         } catch (_) { }

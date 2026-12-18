@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState, useCallback } from 'react';
+import { useEffect, useRef, useState, useCallback, useMemo } from 'react';
 import mapboxgl from 'maplibre-gl';
 import { useDonations } from '../../context/DonationContext';
 import { useAuth } from '../../context/AuthContext';
 import { formatDistanceToNow, differenceInMinutes } from 'date-fns';
-import { X, MapPin, Package, Clock, Phone, Loader2, Utensils } from 'lucide-react';
+import { X, MapPin, Package, Clock, Phone, Loader2, Utensils, Search } from 'lucide-react';
 import toast from 'react-hot-toast';
+import { getAssetUrl } from '../../services/api';
 
 // Use open-source maplibre-gl
 // Dark OSM raster style (works without any tile access token)
@@ -43,9 +44,30 @@ export default function DonationMap() {
     const [selectedDonation, setSelectedDonation] = useState(null);
     const [claiming, setClaiming] = useState(false);
     const [mapReady, setMapReady] = useState(false);
+    const [searchQuery, setSearchQuery] = useState('');
+    const [urgentOnly, setUrgentOnly] = useState(false);
+    const [clockNow, setClockNow] = useState(Date.now());
 
-    const { donations, fetchNearbyDonations, claimDonation, setDonations } = useDonations();
+    const { donations, fetchNearbyDonations, claimDonation, loadingDonations, nearbyDonationsError } = useDonations();
     const { user, userLocation, detectLocation } = useAuth();
+
+    const visibleDonations = useMemo(() => {
+        const query = searchQuery.trim().toLowerCase();
+        return donations.filter((donation) => {
+            const minutesLeft = differenceInMinutes(new Date(donation.expiresAt), new Date(clockNow));
+            if (minutesLeft <= 0 || (urgentOnly && minutesLeft > 30)) return false;
+            if (!query) return true;
+            const searchable = [
+                donation.foodType,
+                donation.description,
+                donation.address,
+                donation.donorName,
+                donation.donorOrg,
+                donation.donor?.organization,
+            ].filter(Boolean).join(' ').toLowerCase();
+            return searchable.includes(query);
+        });
+    }, [donations, searchQuery, urgentOnly, clockNow]);
 
     // Init map
     useEffect(() => {
@@ -76,6 +98,11 @@ export default function DonationMap() {
                 map.current = null;
             }
         };
+    }, []);
+
+    useEffect(() => {
+        const timer = window.setInterval(() => setClockNow(Date.now()), 30000);
+        return () => window.clearInterval(timer);
     }, []);
 
     // User location marker
@@ -128,7 +155,7 @@ export default function DonationMap() {
         Object.values(markersRef.current).forEach((m) => m.remove());
         markersRef.current = {};
 
-        donations.forEach((donation) => {
+        visibleDonations.forEach((donation) => {
             if (!donation.location?.coordinates) return;
             const [lng, lat] = donation.location.coordinates;
             const minsLeft = differenceInMinutes(new Date(donation.expiresAt), new Date());
@@ -161,7 +188,7 @@ export default function DonationMap() {
 
             markersRef.current[donation._id] = marker;
         });
-    }, [donations, mapReady]);
+    }, [visibleDonations, mapReady]);
 
     const handleClaim = async () => {
         if (!selectedDonation) return;
@@ -187,7 +214,7 @@ export default function DonationMap() {
         if (userLocation) {
             fetchNearbyDonations(userLocation.lat, userLocation.lng);
         }
-    }, [userLocation]);
+    }, [userLocation, fetchNearbyDonations]);
 
     const handleDetectLocation = async () => {
         try {
@@ -208,14 +235,53 @@ export default function DonationMap() {
                 <div className="glass-card" style={{ padding: '8px 16px', display: 'flex', alignItems: 'center', gap: 12 }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13 }}>
                         <span className="countdown-ring" />
-                        <span style={{ color: 'var(--accent-green)', fontWeight: 700 }}>{donations.length}</span>
-                        <span style={{ color: 'var(--text-secondary)' }}>available</span>
+                        <span style={{ color: 'var(--accent-green)', fontWeight: 700 }}>{visibleDonations.length}</span>
+                        <span style={{ color: 'var(--text-secondary)' }}>of {donations.length} nearby</span>
                     </div>
                     <div style={{ width: 1, height: 16, background: 'var(--border-subtle)' }} />
                     <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13 }}>
                         <MapPin size={12} color="var(--accent-blue)" />
                         <span style={{ color: 'var(--text-secondary)' }}>within 5km</span>
                     </div>
+                </div>
+
+                <div className="glass-card" style={{ width: 'min(340px, calc(100vw - 32px))', padding: 12 }}>
+                    <label htmlFor="donation-search" style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0, 0, 0, 0)' }}>
+                        Search nearby donations
+                    </label>
+                    <div style={{ position: 'relative' }}>
+                        <Search size={16} color="var(--text-muted)" style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)' }} />
+                        <input
+                            id="donation-search"
+                            className="input-field"
+                            type="search"
+                            placeholder="Food, donor, or landmark"
+                            value={searchQuery}
+                            onChange={(event) => setSearchQuery(event.target.value)}
+                            style={{ paddingLeft: 36, paddingRight: searchQuery ? 36 : 12 }}
+                        />
+                        {searchQuery && (
+                            <button type="button" aria-label="Clear search" onClick={() => setSearchQuery('')} style={{ position: 'absolute', right: 8, top: '50%', transform: 'translateY(-50%)', border: 0, background: 'transparent', color: 'var(--text-muted)', cursor: 'pointer', padding: 6 }}>
+                                <X size={14} />
+                            </button>
+                        )}
+                    </div>
+                    <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
+                        <button type="button" aria-pressed={!urgentOnly} onClick={() => setUrgentOnly(false)} className={urgentOnly ? 'btn-secondary' : 'btn-glow'} style={{ flex: 1, padding: '7px 10px', fontSize: 12 }}>
+                            All food
+                        </button>
+                        <button type="button" aria-pressed={urgentOnly} onClick={() => setUrgentOnly((value) => !value)} className={urgentOnly ? 'btn-glow' : 'btn-secondary'} style={{ flex: 1, padding: '7px 10px', fontSize: 12 }}>
+                            Expiring soon
+                        </button>
+                    </div>
+                    {visibleDonations.length === 0 && donations.length > 0 && (
+                        <div style={{ textAlign: 'center', padding: '12px 4px 2px' }}>
+                            <p style={{ color: 'var(--text-secondary)', fontSize: 12 }}>No donations match these filters.</p>
+                            <button type="button" onClick={() => { setSearchQuery(''); setUrgentOnly(false); }} style={{ border: 0, background: 'transparent', color: 'var(--accent-green)', fontSize: 12, marginTop: 5, cursor: 'pointer' }}>
+                                Clear filters
+                            </button>
+                        </div>
+                    )}
                 </div>
 
                 {/* Detect location button */}
@@ -229,6 +295,17 @@ export default function DonationMap() {
                     </button>
                 )}
             </div>
+
+            {(loadingDonations || nearbyDonationsError) && (
+                <div className="glass-card" role={nearbyDonationsError ? 'alert' : 'status'} style={{ position: 'absolute', top: 164, left: 16, zIndex: 10, maxWidth: 320, padding: 12 }}>
+                    {nearbyDonationsError ? (
+                        <>
+                            <p style={{ color: 'var(--text-secondary)', marginBottom: 8 }}>{nearbyDonationsError}</p>
+                            {userLocation && <button className="btn-secondary" onClick={() => fetchNearbyDonations(userLocation.lat, userLocation.lng)}>Retry</button>}
+                        </>
+                    ) : <p style={{ color: 'var(--text-secondary)' }}>Loading nearby donations…</p>}
+                </div>
+            )}
 
             {/* Legend */}
             <div className="glass-card" style={{ position: 'absolute', bottom: 16, left: 16, zIndex: 10, padding: '10px 14px', display: 'flex', gap: 16 }}>
@@ -275,7 +352,7 @@ export default function DonationMap() {
                     {/* Image */}
                     {selectedDonation.imageUrl && (
                         <img
-                            src={selectedDonation.imageUrl}
+                            src={getAssetUrl(selectedDonation.imageUrl)}
                             alt={selectedDonation.foodType}
                             style={{ width: '100%', height: 160, objectFit: 'cover' }}
                         />

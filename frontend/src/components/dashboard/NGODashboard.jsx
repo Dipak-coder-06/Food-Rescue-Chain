@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useDonations } from '../../context/DonationContext';
 import { formatDistanceToNow } from 'date-fns';
@@ -6,20 +6,21 @@ import { Package, CheckCircle, Leaf, Star, MapPin, QrCode } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
 export default function NGODashboard() {
+    const [selectedQRDonation, setSelectedQRDonation] = useState(null);
     const { user } = useAuth();
-    const { claimedDonations, stats, fetchClaimedDonations, fetchStats } = useDonations();
+    const { claimedDonations, claimedSummary, loadingClaimedDonations, claimedDonationsError, stats, fetchClaimedDonations, fetchStats } = useDonations();
 
     useEffect(() => {
         fetchClaimedDonations();
         fetchStats();
-    }, []);
+    }, [fetchClaimedDonations, fetchStats]);
 
     const myStats = {
-        total: claimedDonations.length,
-        active: claimedDonations.filter((d) => d.status === 'claimed').length,
-        completed: claimedDonations.filter((d) => d.status === 'picked_up').length,
-        totalKg: claimedDonations.filter(d => d.status === 'picked_up').reduce((s, d) => s + (d.quantity || 0), 0),
-        co2: claimedDonations.filter(d => d.status === 'picked_up').reduce((s, d) => s + ((d.quantity || 0) * 2.5), 0),
+        total: claimedSummary.total,
+        active: claimedSummary.active,
+        completed: claimedSummary.completed,
+        totalKg: claimedSummary.savedKg,
+        co2: claimedSummary.savedKg * 2.5,
     };
 
     return (
@@ -105,7 +106,14 @@ export default function NGODashboard() {
                     My Claimed Donations
                 </h2>
 
-                {claimedDonations.length === 0 ? (
+                {loadingClaimedDonations ? (
+                    <p role="status" style={{ color: 'var(--text-secondary)' }}>Loading claims…</p>
+                ) : claimedDonationsError ? (
+                    <div className="glass-card" role="alert" style={{ padding: 24, textAlign: 'center' }}>
+                        <p style={{ color: 'var(--text-secondary)', marginBottom: 12 }}>{claimedDonationsError}</p>
+                        <button className="btn-secondary" onClick={fetchClaimedDonations}>Try again</button>
+                    </div>
+                ) : claimedDonations.length === 0 ? (
                     <div className="glass-card" style={{ padding: 40, textAlign: 'center' }}>
                         <div style={{ fontSize: 48, marginBottom: 12 }}>🗺️</div>
                         <p style={{ fontSize: 16, fontWeight: 700, color: 'var(--text-primary)', marginBottom: 8 }}>No claims yet</p>
@@ -116,7 +124,10 @@ export default function NGODashboard() {
                     </div>
                 ) : (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                        {claimedDonations.map((d) => (
+                        {claimedDonations.map((d) => {
+                            const expired = d.status === 'claimed' && new Date(d.expiresAt).getTime() <= Date.now();
+                            const displayStatus = expired ? 'expired' : d.status;
+                            return (
                             <div key={d._id} className="glass-card" style={{ padding: '16px 20px' }}>
                                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 12 }}>
                                     <div style={{ display: 'flex', gap: 14, alignItems: 'center' }}>
@@ -137,15 +148,12 @@ export default function NGODashboard() {
                                         </div>
                                     </div>
                                     <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                                        <span className={`badge-${d.status === 'picked_up' ? 'picked' : d.status}`}>
-                                            {d.status === 'picked_up' ? 'Picked Up' : 'Claimed'}
+                                        <span className={`badge-${displayStatus === 'picked_up' ? 'picked' : displayStatus}`}>
+                                            {displayStatus === 'picked_up' ? 'Picked Up' : displayStatus === 'expired' ? 'Expired' : 'Claimed'}
                                         </span>
-                                        {d.status === 'claimed' && d.qrCode && (
+                                        {d.status === 'claimed' && !expired && d.qrCode && (
                                             <button
-                                                onClick={() => {
-                                                    const w = window.open('', '_blank');
-                                                    w.document.write(`<img src="${d.qrCode}" style="width:300px;height:300px;" />`);
-                                                }}
+                                                onClick={() => setSelectedQRDonation(d)}
                                                 className="btn-secondary"
                                                 style={{ padding: '6px 12px', fontSize: 12, display: 'flex', alignItems: 'center', gap: 6 }}
                                             >
@@ -155,10 +163,21 @@ export default function NGODashboard() {
                                     </div>
                                 </div>
                             </div>
-                        ))}
+                                );
+                        })}
                     </div>
                 )}
             </div>
+            {selectedQRDonation && (
+                <div role="presentation" onClick={() => setSelectedQRDonation(null)} style={{ position: 'fixed', inset: 0, zIndex: 200, background: 'rgba(0,0,0,0.75)', display: 'grid', placeItems: 'center', padding: 20 }}>
+                    <div role="dialog" aria-modal="true" aria-label="Pickup QR code" className="glass-card" onClick={(event) => event.stopPropagation()} style={{ padding: 24, textAlign: 'center', maxWidth: 360, width: '100%' }}>
+                        <h2 style={{ marginBottom: 16, color: 'var(--text-primary)' }}>Pickup QR Code</h2>
+                        <img src={selectedQRDonation.qrCode} alt="Pickup QR code" style={{ width: 260, height: 260, maxWidth: '100%', background: '#fff', padding: 8, borderRadius: 8 }} />
+                        <p style={{ color: 'var(--text-secondary)', marginTop: 12 }}>{selectedQRDonation.foodType} · {selectedQRDonation.quantity} {selectedQRDonation.unit}</p>
+                        <button className="btn-secondary" onClick={() => setSelectedQRDonation(null)} style={{ marginTop: 16 }}>Close</button>
+                    </div>
+                </div>
+            )}
         </div>
     );
 }

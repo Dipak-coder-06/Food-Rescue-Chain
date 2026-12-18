@@ -7,6 +7,7 @@ const donationSchema = new mongoose.Schema(
             ref: 'User',
             required: true,
         },
+        seedKey: { type: String, select: false },
         donorName: { type: String, required: true },
         donorOrg: { type: String },
         foodType: {
@@ -87,6 +88,8 @@ const donationSchema = new mongoose.Schema(
 
 donationSchema.index({ location: '2dsphere' });
 donationSchema.index({ status: 1, expiresAt: 1 });
+donationSchema.index({ donor: 1, createdAt: -1 });
+donationSchema.index({ claimedBy: 1, claimedAt: -1 });
 
 const Donation = mongoose.model('Donation', donationSchema);
 export default Donation;

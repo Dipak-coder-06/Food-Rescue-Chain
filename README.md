@@ -1,158 +1,96 @@
-<<<<<<< HEAD
-# Food Rescue Network 🥗
+# Food Rescue Network
 
-> A production-grade, real-time food redistribution platform connecting surplus food donors with NGOs within 5km.
+A food redistribution platform connecting surplus food donors with nearby NGOs.
 
-![Tech Stack](https://img.shields.io/badge/Stack-React%20%7C%20Node.js%20%7C%20MongoDB%20%7C%20Socket.io-00d97e?style=flat-square&labelColor=050914)
+## Architecture
 
----
+- **Frontend:** React 19 and Vite. React contexts manage authentication and donation state; Axios calls the API; Socket.IO delivers live updates; MapLibre displays nearby donations.
+- **Backend:** Node.js, Express, MongoDB/Mongoose, JWT authentication, Multer uploads, Socket.IO, and QR-based pickup verification.
+- **Data:** Users and donations are stored in MongoDB. Donation locations use GeoJSON points and a 2dsphere index for 5 km discovery.
 
-## ✨ Features
+## Run locally
 
-| Feature | Implementation |
-|---|---|
-| **Geo-Fencing** | MongoDB `$near` with 2dsphere index, 5km radius |
-| **Real-Time Sync** | Socket.io — donations appear/disappear instantly |
-| **Atomic Claims** | `findOneAndUpdate` — race-condition proof |
-| **QR Handshake** | UUID token → QR code → scan to verify pickup |
-| **Expiry Guard** | Reject food cooked >4 hours ago at API level |
-| **JWT Auth** | Role-based: `donor` / `ngo` |
-| **Impact Dashboard** | Food saved, CO₂ reduced, top NGO leaderboard |
+Requirements: Node.js 20.19+ (or 22.12+) and MongoDB.
 
----
+1. Start MongoDB.
+2. Configure the backend environment in `backend/.env`:
 
-## 🚀 Quick Start
+   ```dotenv
+   MONGO_URI=mongodb://localhost:27017/food-rescue
+   JWT_SECRET=replace-with-a-long-random-secret
+   CLIENT_URL=http://localhost:5173
+   ```
 
-### Prerequisites
-- Node.js ≥ 18
-- MongoDB running locally (`mongod`)
+   Keep this file private and do not commit real secrets. `MONGO_URI` defaults to the local URI above when omitted. `JWT_SECRET` is required.
 
-### 1. Start MongoDB
-```bash
-mongod
-```
+3. Start the backend:
 
-### 2. Backend Setup
-```bash
-cd backend
-npm install
-node src/seed.js      # seed demo data
-npm run dev            # starts on :5000
-```
+   ```bash
+   cd backend
+   npm install
+   npm run seed   # Adds demo data without deleting existing records
+   npm run dev
+   ```
 
-### 3. Frontend Setup
-```bash
-cd frontend
-npm install
-npm run dev            # starts on :5173
-```
+4. In another terminal, start the frontend:
 
-### 4. Open App
-```
-http://localhost:5173
-```
+   ```bash
+   cd frontend
+   npm install
+   npm run dev
+   ```
 
----
+5. Open `http://localhost:5173`.
 
-## 🔑 Demo Credentials
+The Vite development server proxies API, upload, and Socket.IO traffic to `http://localhost:5000`. For a separate production API, configure `VITE_API_URL` (including `/api`) and optionally `VITE_SOCKET_URL` in the frontend build environment.
+
+## Production deployment
+
+Deploy the frontend and backend as separate services and use a managed MongoDB deployment (for example, MongoDB Atlas).
+
+1. Create a backend service with `backend/` as its root directory. Install with `npm ci` and start with `npm start`. Copy `backend/.env.example` to the service's environment settings and set:
+   - `NODE_ENV=production`
+   - `MONGO_URI` to the managed database connection string; allow the backend host in the database network access settings.
+   - `JWT_SECRET` to a unique random value of at least 32 bytes. Generate one with `openssl rand -base64 48`.
+   - `CLIENT_URL` to the exact deployed frontend origin (scheme and hostname, no path). Multiple origins may be comma-separated.
+   - `PORT` is supplied by most hosting providers; the backend defaults to `5000` if omitted.
+2. Create a frontend static site with `frontend/` as its root directory. Install with `npm ci`, build with `npm run build`, and publish the `dist` directory. Set `VITE_API_URL` to the backend URL ending in `/api`, and `VITE_SOCKET_URL` to the backend origin. These values are embedded in the public frontend bundle; never put secrets in `VITE_` variables.
+3. Configure the backend service's health check as `/api/health`. Confirm the frontend's origin matches `CLIENT_URL` exactly.
+4. The app stores uploaded donation photos under `backend/uploads`. Configure persistent storage at that directory on the backend host, or replace local uploads with durable object storage before deploying to an environment with ephemeral filesystems. Do not rely on the container filesystem to retain photos across restarts or deploys.
+5. Do not run `npm run seed` in production; it creates demo accounts and donations. Use it only for a local development database.
+
+For local development, copy each `.env.example` to `.env` and replace the example values. The backend ignores `.env` files through `.gitignore`.
+
+## Demo accounts
 
 | Role | Email | Password |
 |---|---|---|
-| **Donor** | donor@demo.com | demo123 |
-| **NGO** | ngo@demo.com | demo123 |
+| Donor | `donor@demo.com` | `demo123` |
+| NGO | `ngo@demo.com` | `demo123` |
 
----
+## Existing workflows
 
-## 🎬 Demo Flow (Hackathon Script)
+- Donors register, create donations with a food photo and pickup location, and see donation status and pickup QR details.
+- NGOs register, browse available donations within 5 km, claim a donation, and scan its QR token to verify pickup.
+- Donor and NGO dashboards show donation and pickup summaries; platform impact data is aggregated from completed donations.
+- Socket.IO requires a valid user JWT. Donation events are sent to authenticated clients, and new-donation events go to NGO clients.
 
-```
-1. Open two browser windows side-by-side
+## API overview
 
-2. Window 1 → Login as DONOR (donor@demo.com)
-   - Click "Donate Food"
-   - Fill out food details + detect location
-   - Submit
-
-3. Window 2 → Login as NGO (ngo@demo.com)
-   - Watch live notification appear in top-right
-   - Open Map — see new marker pulsing
-   - Click marker → "Claim Donation"
-   - QR code appears in side panel
-
-4. Window 1 → My Donations shows status → "Claimed" 
-
-5. Window 2 → Go to QR Scanner
-   - Click "Show QR" from My Claims
-   - Use Manual Verify with donation ID + token
-   - Watch success animation + impact stats
-
-6. Both dashboards update in real-time — NO refresh needed
-```
-
----
-
-## 📁 Project Structure
-
-```
-Food-Rescue-Chain/
-├── backend/
-│   ├── src/
-│   │   ├── config/       # DB connection
-│   │   ├── controllers/  # Business logic
-│   │   ├── middleware/   # Auth + Upload
-│   │   ├── models/       # User + Donation schemas
-│   │   ├── routes/       # API routes
-│   │   ├── utils/        # Token generator
-│   │   ├── server.js     # Main entry + Socket.io
-│   │   └── seed.js       # Demo data seeder
-│   └── uploads/          # Food images
-└── frontend/
-    └── src/
-        ├── components/
-        │   ├── dashboard/ # DonorDashboard, NGODashboard
-        │   ├── donations/ # DonationCard, DonationForm, QRScanner
-        │   ├── map/       # DonationMap (Mapbox)
-        │   └── shared/    # Navbar
-        ├── context/       # AuthContext, DonationContext
-        ├── pages/         # Route-level pages
-        └── services/      # API client + Socket singleton
-```
-
----
-
-## 🌐 API Endpoints
-
-| Method | Route | Auth | Description |
+| Method | Route | Access | Description |
 |---|---|---|---|
-| POST | `/api/auth/register` | Public | Create account |
-| POST | `/api/auth/login` | Public | Login |
-| GET | `/api/auth/me` | JWT | Current user |
-| PUT | `/api/auth/location` | JWT | Update geo location |
-| POST | `/api/donations` | Donor | Create donation + image |
-| GET | `/api/donations/nearby?lat=&lng=` | NGO | Geo-fenced feed |
-| GET | `/api/donations/my` | Donor | My donations |
-| GET | `/api/donations/claimed` | NGO | My claims |
-| POST | `/api/donations/:id/claim` | NGO | Atomic claim |
-| POST | `/api/donations/:id/verify-qr` | JWT | QR pickup verify |
-| GET | `/api/donations/stats` | Public | Impact statistics |
+| `POST` | `/api/auth/register` | Public | Register donor or NGO |
+| `POST` | `/api/auth/login` | Public | Login |
+| `GET` | `/api/auth/me` | JWT | Current user |
+| `PUT` | `/api/auth/location` | JWT | Update location |
+| `POST` | `/api/donations` | Donor | Create donation |
+| `GET` | `/api/donations/nearby?lat=&lng=` | NGO | Find available nearby donations |
+| `GET` | `/api/donations/my` | Donor | Recent donations and full summary |
+| `GET` | `/api/donations/claimed` | NGO | Recent claims and full summary |
+| `POST` | `/api/donations/:id/claim` | NGO | Atomically claim donation and create QR |
+| `POST` | `/api/donations/:id/verify-qr` | Claiming NGO | Verify pickup once |
+| `GET` | `/api/donations/stats` | Public | Platform impact statistics |
 
----
+## Checks
 
-## 🔌 Socket.io Events
-
-| Event | Direction | Payload |
-|---|---|---|
-| `donation:new` | Server → All | Full donation object |
-| `donation:claimed` | Server → All | `{ donationId, claimedBy }` |
-| `donation:pickedup` | Server → All | `{ donationId, quantity }` |
-
----
-
-## 🛠️ Tech Stack
-
-**Backend:** Node.js · Express · MongoDB · Mongoose · Socket.io · JWT · Multer · QRCode · UUID
-
-**Frontend:** React 19 · Vite · Tailwind CSS v4 · Mapbox GL · Socket.io Client · React Router · date-fns · Lucide Icons · react-hot-toast
-=======
-# Food-Rescue-Chain
->>>>>>> b1cac92f5b44e8533f8a707a7fbdf577c3cceb45
+Run backend regression tests with `npm test` from `backend/`. The frontend provides `npm run lint` and `npm run build` scripts.

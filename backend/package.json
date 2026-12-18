@@ -7,7 +7,8 @@
   "scripts": {
     "dev": "nodemon src/server.js",
     "start": "node src/server.js",
-    "seed": "node src/seed.js"
+    "seed": "node src/seed.js",
+    "test": "node src/config/db.test.js && node src/utils/donationValidation.test.js && node src/utils/geo.test.js"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",

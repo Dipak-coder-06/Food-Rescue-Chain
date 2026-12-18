@@ -5,15 +5,27 @@ import { generateToken } from '../utils/generateToken.js';
 // @route POST /api/auth/register
 export const register = async (req, res) => {
     try {
-        const { name, email, password, role, organization, phone } = req.body;
+        const { name, email, password, role, organization, phone } = req.body || {};
 
-        if (!name || !email || !password || !role) {
+        if (typeof name !== 'string' || !name.trim() || typeof email !== 'string' ||
+            !email.trim() || typeof password !== 'string' || !password || !role) {
             return res
                 .status(400)
                 .json({ success: false, message: 'All fields are required' });
         }
 
-        const userExists = await User.findOne({ email });
+        if (!['donor', 'ngo'].includes(role)) {
+            return res.status(400).json({ success: false, message: 'Role must be donor or ngo.' });
+        }
+        if (password.length < 6) {
+            return res.status(400).json({ success: false, message: 'Password must be at least 6 characters.' });
+        }
+        const normalizedEmail = email.trim().toLowerCase();
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
+            return res.status(400).json({ success: false, message: 'A valid email address is required.' });
+        }
+
+        const userExists = await User.findOne({ email: normalizedEmail });
         if (userExists) {
             return res
                 .status(400)
@@ -21,8 +33,8 @@ export const register = async (req, res) => {
         }
 
         const user = await User.create({
-            name,
-            email,
+            name: name.trim(),
+            email: normalizedEmail,
             password,
             role,
             organization: organization || '',
@@ -50,6 +62,12 @@ export const register = async (req, res) => {
         });
     } catch (error) {
         console.error('Register error:', error);
+        if (error.code === 11000) {
+            return res.status(409).json({ success: false, message: 'Email already registered.' });
+        }
+        if (error.name === 'ValidationError') {
+            return res.status(400).json({ success: false, message: error.message });
+        }
         res.status(500).json({ success: false, message: 'Server error' });
     }
 };
@@ -58,15 +76,15 @@ export const register = async (req, res) => {
 // @route POST /api/auth/login
 export const login = async (req, res) => {
     try {
-        const { email, password } = req.body;
+        const { email, password } = req.body || {};
 
-        if (!email || !password) {
+        if (typeof email !== 'string' || !email.trim() || typeof password !== 'string' || !password) {
             return res
                 .status(400)
                 .json({ success: false, message: 'Email and password are required' });
         }
 
-        const user = await User.findOne({ email });
+        const user = await User.findOne({ email: email.trim().toLowerCase() });
         if (!user || !(await user.matchPassword(password))) {
             return res
                 .status(401)
@@ -108,9 +126,13 @@ export const getMe = async (req, res) => {
 // @route PUT /api/auth/location
 export const updateLocation = async (req, res) => {
     try {
-        const { lat, lng } = req.body;
+        const { lat, lng } = req.body || {};
+        const latitude = Number(lat);
+        const longitude = Number(lng);
 
-        if (!lat || !lng) {
+        if (lat === undefined || lat === null || lat === '' || lng === undefined || lng === null || lng === '' ||
+            !Number.isFinite(latitude) || latitude < -90 || latitude > 90 ||
+            !Number.isFinite(longitude) || longitude < -180 || longitude > 180) {
             return res
                 .status(400)
                 .json({ success: false, message: 'lat and lng are required' });
@@ -121,14 +143,16 @@ export const updateLocation = async (req, res) => {
             {
                 location: {
                     type: 'Point',
-                    coordinates: [parseFloat(lng), parseFloat(lat)],
+                    coordinates: [longitude, latitude],
                 },
+                locationUpdatedAt: new Date(),
             },
             { new: true }
         ).select('-password');
 
         res.json({ success: true, user });
     } catch (error) {
+        console.error('Update location error:', error);
         res.status(500).json({ success: false, message: 'Server error' });
     }
 };

@@ -10,20 +10,55 @@ export const AuthProvider = ({ children }) => {
     const [loading, setLoading] = useState(true);
     const [userLocation, setUserLocation] = useState(null);
 
-    // Load user from local storage on mount
+    // Validate cached sessions against the API before exposing protected routes.
     useEffect(() => {
         const token = localStorage.getItem('frn_token');
         const savedUser = localStorage.getItem('frn_user');
+        let active = true;
 
-        if (token && savedUser) {
-            try {
-                setUser(JSON.parse(savedUser));
-            } catch (_) {
-                localStorage.removeItem('frn_token');
-                localStorage.removeItem('frn_user');
-            }
+        if (!token) {
+            localStorage.removeItem('frn_user');
+            setLoading(false);
+            return undefined;
         }
-        setLoading(false);
+
+        api.get('/auth/me')
+            .then(({ data }) => {
+                if (!active) return;
+                setUser(data.user);
+                localStorage.setItem('frn_user', JSON.stringify(data.user));
+            })
+            .catch((error) => {
+                if (!active) return;
+                if (error.response?.status === 401) {
+                    localStorage.removeItem('frn_token');
+                    localStorage.removeItem('frn_user');
+                    setUser(null);
+                    return;
+                }
+                try {
+                    if (savedUser) setUser(JSON.parse(savedUser));
+                } catch {
+                    localStorage.removeItem('frn_token');
+                    localStorage.removeItem('frn_user');
+                }
+            })
+            .finally(() => {
+                if (active) setLoading(false);
+            });
+
+        return () => { active = false; };
+    }, []);
+
+    useEffect(() => {
+        const handleUnauthorized = () => {
+            setUser(null);
+            setUserLocation(null);
+            disconnectSocket();
+            window.dispatchEvent(new Event('frn:session-ended'));
+        };
+        window.addEventListener('frn:unauthorized', handleUnauthorized);
+        return () => window.removeEventListener('frn:unauthorized', handleUnauthorized);
     }, []);
 
     const login = async (email, password) => {
@@ -49,7 +84,9 @@ export const AuthProvider = ({ children }) => {
         localStorage.removeItem('frn_token');
         localStorage.removeItem('frn_user');
         setUser(null);
+        setUserLocation(null);
         disconnectSocket();
+        window.dispatchEvent(new Event('frn:session-ended'));
     };
 
     const updateUserLocation = useCallback(async (lat, lng) => {
@@ -58,38 +95,43 @@ export const AuthProvider = ({ children }) => {
             setUserLocation({ lat, lng });
             localStorage.setItem('frn_user', JSON.stringify(data.user));
             setUser(data.user);
+            disconnectSocket();
+            getSocket();
         } catch (err) {
             console.error('Failed to update location:', err);
+            throw err;
         }
     }, []);
 
     const detectLocation = useCallback(() => {
         return new Promise((resolve, reject) => {
-            if (!navigator.geolocation) {
-                reject(new Error('Geolocation not supported'));
-                return;
-            }
-
-            const fallbackInfo = () => {
+            const fallbackInfo = async () => {
                 const fallback = { lat: 12.9716, lng: 77.5946 };
+                await updateUserLocation(fallback.lat, fallback.lng);
                 setUserLocation(fallback);
                 toast.error('Location access denied or timeout. Using demo location.');
                 resolve(fallback);
             };
 
+            if (!navigator.geolocation) {
+                fallbackInfo().catch(reject);
+                return;
+            }
+
             navigator.geolocation.getCurrentPosition(
                 (pos) => {
+                    (async () => {
                     const { latitude: lat, longitude: lng } = pos.coords;
+                    await updateUserLocation(lat, lng);
                     setUserLocation({ lat, lng });
                     resolve({ lat, lng });
+                    })().catch(reject);
                 },
-                (err) => {
-                    fallbackInfo();
-                },
+                () => { fallbackInfo().catch(reject); },
                 { timeout: 3000, maximumAge: 0 }
             );
         });
-    }, []);
+    }, [updateUserLocation]);
 
     return (
         <AuthContext.Provider

@@ -1,4 +1,4 @@
-import { useState, useRef } from 'react';
+import { useEffect, useState, useRef } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useDonations } from '../../context/DonationContext';
 import toast from 'react-hot-toast';
@@ -8,7 +8,7 @@ import { useNavigate } from 'react-router-dom';
 const foodTypes = ['Cooked Rice', 'Dal / Curry', 'Bread / Roti', 'Biryani', 'Snacks', 'Salad', 'Dessert', 'Mixed Meal', 'Beverages', 'Other'];
 
 export default function DonationForm() {
-    const { user, detectLocation } = useAuth();
+    const { detectLocation } = useAuth();
     const { createDonation } = useDonations();
     const navigate = useNavigate();
 
@@ -20,13 +20,25 @@ export default function DonationForm() {
     const [loading, setLoading] = useState(false);
     const [locating, setLocating] = useState(false);
     const [step, setStep] = useState(1); // 2-step form
+    const [customFoodType, setCustomFoodType] = useState('');
     const fileRef = useRef();
+
+    useEffect(() => {
+        if (!imagePreview) return undefined;
+        return () => URL.revokeObjectURL(imagePreview);
+    }, [imagePreview]);
 
     const handleImageChange = (e) => {
         const file = e.target.files[0];
         if (!file) return;
+        if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+            toast.error('Choose a JPEG, PNG, or WEBP image.');
+            e.target.value = '';
+            return;
+        }
         if (file.size > 5 * 1024 * 1024) {
             toast.error('Image too large. Max 5MB');
+            e.target.value = '';
             return;
         }
         setImageFile(file);
@@ -37,7 +49,7 @@ export default function DonationForm() {
         setLocating(true);
         try {
             const loc = await detectLocation();
-            setForm({ ...form, lat: loc.lat, lng: loc.lng, address: `${loc.lat.toFixed(4)}, ${loc.lng.toFixed(4)}` });
+            setForm((current) => ({ ...current, lat: loc.lat, lng: loc.lng, address: `${loc.lat.toFixed(4)}, ${loc.lng.toFixed(4)}` }));
             toast.success('Location detected! 📍');
         } catch (e) {
             toast.error('Could not get location');
@@ -48,15 +60,24 @@ export default function DonationForm() {
 
     const handleSubmit = async (e) => {
         e.preventDefault();
-        if (!form.lat || !form.lng) {
+        if (form.lat === '' || form.lng === '') {
             toast.error('Please detect your location first');
+            return;
+        }
+
+        const cookedAt = new Date(form.cookedAt);
+        const ageHours = (Date.now() - cookedAt.getTime()) / 3600000;
+        const foodType = form.foodType === 'Other' ? customFoodType.trim() : form.foodType.trim();
+        if (!foodType || !Number.isFinite(Number(form.quantity)) || Number(form.quantity) < 0.1 ||
+            !Number.isFinite(cookedAt.getTime()) || ageHours < 0 || ageHours > 4) {
+            toast.error('Check the food type, quantity, and cook time. Food must be no more than 4 hours old.');
             return;
         }
 
         setLoading(true);
         try {
             const formData = new FormData();
-            Object.entries(form).forEach(([k, v]) => formData.append(k, v));
+            Object.entries({ ...form, foodType, cookedAt: cookedAt.toISOString() }).forEach(([k, v]) => formData.append(k, v));
             if (imageFile) formData.append('image', imageFile);
 
             await createDonation(formData);
@@ -117,11 +138,14 @@ export default function DonationForm() {
                                     <Utensils size={13} style={{ display: 'inline', marginRight: 6 }} />
                                     Food Type *
                                 </label>
-                                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 }}>
+                                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(90px, 1fr))', gap: 8 }}>
                                     {foodTypes.map((ft) => (
                                         <button
                                             key={ft} type="button"
-                                            onClick={() => setForm({ ...form, foodType: ft })}
+                                            onClick={() => {
+                                                setForm((current) => ({ ...current, foodType: ft }));
+                                                if (ft === 'Other') setCustomFoodType('');
+                                            }}
                                             style={{
                                                 padding: '8px 10px', borderRadius: 8, border: `1px solid ${form.foodType === ft ? 'var(--accent-green)' : 'var(--border-subtle)'}`,
                                                 background: form.foodType === ft ? 'rgba(0,217,126,0.1)' : 'rgba(255,255,255,0.02)',
@@ -133,12 +157,15 @@ export default function DonationForm() {
                                         </button>
                                     ))}
                                 </div>
-                                {!foodTypes.includes(form.foodType) && (
+                                {(form.foodType === 'Other' || !foodTypes.includes(form.foodType)) && (
                                     <input
                                         type="text" className="input-field" style={{ marginTop: 8 }}
                                         placeholder="Or type custom food name..."
-                                        value={form.foodType}
-                                        onChange={(e) => setForm({ ...form, foodType: e.target.value })}
+                                        maxLength={100}
+                                        value={form.foodType === 'Other' ? customFoodType : form.foodType}
+                                        onChange={(e) => form.foodType === 'Other'
+                                            ? setCustomFoodType(e.target.value)
+                                            : setForm((current) => ({ ...current, foodType: e.target.value }))}
                                     />
                                 )}
                             </div>
@@ -209,13 +236,17 @@ export default function DonationForm() {
                                     <Upload size={13} style={{ display: 'inline', marginRight: 6 }} />
                                     Food Photo (optional)
                                 </label>
-                                <input type="file" accept="image/*" ref={fileRef} onChange={handleImageChange} style={{ display: 'none' }} />
+                                <input type="file" accept="image/jpeg,image/png,image/webp" ref={fileRef} onChange={handleImageChange} style={{ display: 'none' }} />
                                 {imagePreview ? (
                                     <div style={{ position: 'relative', borderRadius: 12, overflow: 'hidden' }}>
                                         <img src={imagePreview} alt="preview" style={{ width: '100%', height: 160, objectFit: 'cover' }} />
                                         <button
                                             type="button"
-                                            onClick={() => { setImageFile(null); setImagePreview(null); }}
+                                            onClick={() => {
+                                                setImageFile(null);
+                                                setImagePreview(null);
+                                                if (fileRef.current) fileRef.current.value = '';
+                                            }}
                                             style={{
                                                 position: 'absolute', top: 8, right: 8, background: 'rgba(0,0,0,0.7)',
                                                 border: 'none', borderRadius: 6, width: 28, height: 28, display: 'flex',
@@ -248,7 +279,7 @@ export default function DonationForm() {
                             <button
                                 type="button"
                                 className="btn-glow"
-                                disabled={!form.foodType || !form.quantity || !form.cookedAt}
+                                disabled={!(form.foodType === 'Other' ? customFoodType.trim() : form.foodType) || !form.quantity || !form.cookedAt}
                                 onClick={() => setStep(2)}
                                 style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}
                             >
