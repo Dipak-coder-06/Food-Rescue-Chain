@@ -1,158 +1,280 @@
-<<<<<<< HEAD
-# Food Rescue Network 🥗
+<div align="center">
 
-> A production-grade, real-time food redistribution platform connecting surplus food donors with NGOs within 5km.
+# 🥗 Food Rescue Network
 
-![Tech Stack](https://img.shields.io/badge/Stack-React%20%7C%20Node.js%20%7C%20MongoDB%20%7C%20Socket.io-00d97e?style=flat-square&labelColor=050914)
+### Turn surplus food into nearby meals.
+
+Connect food donors with local NGOs, coordinate pickup on a live map, and verify each handoff with a QR code.
+
+<p>
+  <a href="#-get-started">Get started</a> ·
+  <a href="#-try-the-demo">Try the demo</a> ·
+  <a href="#-how-it-works">How it works</a> ·
+  <a href="#-api-reference">API reference</a>
+</p>
+
+![React](https://img.shields.io/badge/React-19-149eca?logo=react&logoColor=white)
+![Node.js](https://img.shields.io/badge/Node.js-ESM-43853d?logo=nodedotjs&logoColor=white)
+![MongoDB](https://img.shields.io/badge/MongoDB-Geospatial-47a248?logo=mongodb&logoColor=white)
+![Socket.IO](https://img.shields.io/badge/Socket.IO-Live_updates-010101?logo=socketdotio&logoColor=white)
+
+</div>
 
 ---
+
+## Contents
+
+- [Why this project](#-why-this-project)
+- [Features](#-features)
+- [How it works](#-how-it-works)
+- [Try the demo](#-try-the-demo)
+- [Get started](#-get-started)
+- [Project map](#-project-map)
+- [API reference](#-api-reference)
+- [Live events](#-live-events)
+- [Configuration and deployment](#-configuration-and-deployment)
+- [Tech stack](#-tech-stack)
+- [Known limitations](#-known-limitations)
+
+## 🌱 Why this project
+
+Good food is often discarded while nearby communities need it. Food Rescue Network gives donors a way to post surplus food and gives NGOs a way to find, claim, and collect it before its pickup window closes.
+
+| For donors | For NGOs |
+|---|---|
+| Post food details, quantity, photo, and pickup location | Find available donations on a nearby map |
+| Track claims and completed pickups | Claim a donation and get a pickup QR code |
+| See the recorded impact of rescued food | Scan the donor's code to confirm collection |
 
 ## ✨ Features
 
-| Feature | Implementation |
+<details open>
+<summary><strong>Explore the main workflows</strong></summary>
+
+| Capability | What it does |
 |---|---|
-| **Geo-Fencing** | MongoDB `$near` with 2dsphere index, 5km radius |
-| **Real-Time Sync** | Socket.io — donations appear/disappear instantly |
-| **Atomic Claims** | `findOneAndUpdate` — race-condition proof |
-| **QR Handshake** | UUID token → QR code → scan to verify pickup |
-| **Expiry Guard** | Reject food cooked >4 hours ago at API level |
-| **JWT Auth** | Role-based: `donor` / `ngo` |
-| **Impact Dashboard** | Food saved, CO₂ reduced, top NGO leaderboard |
+| 📍 Nearby discovery | Stores locations as GeoJSON and uses MongoDB's `2dsphere` index to find donations within 5 km. |
+| ⚡ Live updates | Socket.IO sends donation, claim, and pickup events to connected clients. |
+| 🔒 Claim protection | A conditional database update lets only one NGO move an available donation into the claimed state. |
+| 📷 Pickup verification | A UUID token is encoded in a QR code and checked by the API when scanned. |
+| ⏳ Food freshness | Donations expire four hours after their cooked time; expired food is excluded from the available feed. |
+| 📊 Impact summaries | Dashboards display donation and pickup totals, food saved, estimated CO₂ reduction, and NGO rankings. |
+| 🖼️ Food photos | Donors can attach an image; uploads are limited to 5 MB and JPEG, PNG, or WEBP. |
 
----
+</details>
 
-## 🚀 Quick Start
+## 🔄 How it works
 
-### Prerequisites
-- Node.js ≥ 18
-- MongoDB running locally (`mongod`)
-
-### 1. Start MongoDB
-```bash
-mongod
+```mermaid
+flowchart LR
+    D[Donor posts surplus food] --> L[Save pickup location]
+    L --> N[Nearby NGOs see donation]
+    N --> C[One NGO claims it]
+    C --> Q[Pickup QR is created]
+    Q --> S[NGO scans donor's QR]
+    S --> P[Pickup is recorded]
+    P --> I[Dashboards and impact update]
 ```
 
-### 2. Backend Setup
-```bash
-cd backend
-npm install
-node src/seed.js      # seed demo data
-npm run dev            # starts on :5000
-```
+### Demo walkthrough
 
-### 3. Frontend Setup
-```bash
-cd frontend
-npm install
-npm run dev            # starts on :5173
-```
+<details>
+<summary><strong>Click to expand the two-account demo</strong></summary>
 
-### 4. Open App
-```
-http://localhost:5173
-```
+1. Open the app in two browser windows.
+2. Sign in to one as the donor and post a donation with a recent cooked time and location.
+3. Sign in to the other as the NGO and open the map. Find and claim the donation.
+4. Show the generated QR code from the donor's donation card.
+5. In the NGO window, open **QR Scanner** and scan the code (or use manual verification).
+6. Confirm the donation and dashboard show the pickup as complete.
 
----
+</details>
 
-## 🔑 Demo Credentials
+## 🧪 Try the demo
+
+The seed script creates demo users and example donations near Bangalore.
 
 | Role | Email | Password |
 |---|---|---|
-| **Donor** | donor@demo.com | demo123 |
-| **NGO** | ngo@demo.com | demo123 |
+| Donor | `donor@demo.com` | `demo123` |
+| NGO | `ngo@demo.com` | `demo123` |
 
----
+> **Data warning:** `npm run seed` deletes the existing `users` and `donations` in the database named by `MONGO_URI` before inserting demo records. Use a disposable local database. Never run the seed command against data you need to keep.
 
-## 🎬 Demo Flow (Hackathon Script)
+## 🚀 Get started
 
-```
-1. Open two browser windows side-by-side
+### Requirements
 
-2. Window 1 → Login as DONOR (donor@demo.com)
-   - Click "Donate Food"
-   - Fill out food details + detect location
-   - Submit
+- Node.js 20.19+ or 22.12+
+- npm
+- MongoDB running locally or a MongoDB connection string
 
-3. Window 2 → Login as NGO (ngo@demo.com)
-   - Watch live notification appear in top-right
-   - Open Map — see new marker pulsing
-   - Click marker → "Claim Donation"
-   - QR code appears in side panel
+### 1. Configure the backend
 
-4. Window 1 → My Donations shows status → "Claimed" 
+Create `backend/.env`:
 
-5. Window 2 → Go to QR Scanner
-   - Click "Show QR" from My Claims
-   - Use Manual Verify with donation ID + token
-   - Watch success animation + impact stats
-
-6. Both dashboards update in real-time — NO refresh needed
+```dotenv
+MONGO_URI=mongodb://localhost:27017/food-rescue
+JWT_SECRET=replace-with-a-long-random-secret
+CLIENT_URL=http://localhost:5173
+PORT=5000
 ```
 
----
+Use a private random value for `JWT_SECRET`. Keep `.env` files out of source control.
 
-## 📁 Project Structure
+### 2. Start the backend
 
+```bash
+cd backend
+npm install
+npm run seed   # Optional: resets this database and loads demo data
+npm run dev
 ```
+
+The API listens on `http://localhost:5000`. Check it at [`/api/health`](http://localhost:5000/api/health).
+
+### 3. Start the frontend
+
+In another terminal:
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+Open [`http://localhost:5173`](http://localhost:5173). Vite proxies `/api` and `/uploads` to the backend.
+
+<details>
+<summary><strong>Useful development commands</strong></summary>
+
+Run from `frontend/`:
+
+```bash
+npm run lint
+npm run build
+npm run preview
+```
+
+Run the backend:
+
+```bash
+npm run dev
+npm start
+npm run seed
+```
+
+</details>
+
+## 🗂️ Project map
+
+```text
 Food-Rescue-Chain/
 ├── backend/
 │   ├── src/
-│   │   ├── config/       # DB connection
-│   │   ├── controllers/  # Business logic
-│   │   ├── middleware/   # Auth + Upload
-│   │   ├── models/       # User + Donation schemas
-│   │   ├── routes/       # API routes
-│   │   ├── utils/        # Token generator
-│   │   ├── server.js     # Main entry + Socket.io
-│   │   └── seed.js       # Demo data seeder
-│   └── uploads/          # Food images
+│   │   ├── config/         # MongoDB connection
+│   │   ├── controllers/    # Auth and donation workflows
+│   │   ├── middleware/     # JWT role checks and image uploads
+│   │   ├── models/         # User and Donation schemas
+│   │   ├── routes/         # Express API routes
+│   │   ├── utils/          # JWT generation and helpers
+│   │   ├── seed.js         # Demo data seeder (resets collections)
+│   │   └── server.js       # Express and Socket.IO entry point
+│   └── uploads/            # Uploaded food photos
 └── frontend/
     └── src/
-        ├── components/
-        │   ├── dashboard/ # DonorDashboard, NGODashboard
-        │   ├── donations/ # DonationCard, DonationForm, QRScanner
-        │   ├── map/       # DonationMap (Mapbox)
-        │   └── shared/    # Navbar
-        ├── context/       # AuthContext, DonationContext
-        ├── pages/         # Route-level pages
-        └── services/      # API client + Socket singleton
+        ├── components/    # Dashboards, forms, QR scanner, map, navbar
+        ├── context/       # Authentication and donation state
+        ├── pages/         # Route-level screens
+        └── services/      # HTTP and Socket.IO clients
 ```
 
----
+## 🌐 API reference
 
-## 🌐 API Endpoints
+All routes are prefixed with `/api`. Protected routes expect `Authorization: Bearer <token>`.
 
-| Method | Route | Auth | Description |
+<details open>
+<summary><strong>Authentication</strong></summary>
+
+| Method | Path | Access | Description |
 |---|---|---|---|
-| POST | `/api/auth/register` | Public | Create account |
-| POST | `/api/auth/login` | Public | Login |
-| GET | `/api/auth/me` | JWT | Current user |
-| PUT | `/api/auth/location` | JWT | Update geo location |
-| POST | `/api/donations` | Donor | Create donation + image |
-| GET | `/api/donations/nearby?lat=&lng=` | NGO | Geo-fenced feed |
-| GET | `/api/donations/my` | Donor | My donations |
-| GET | `/api/donations/claimed` | NGO | My claims |
-| POST | `/api/donations/:id/claim` | NGO | Atomic claim |
-| POST | `/api/donations/:id/verify-qr` | JWT | QR pickup verify |
-| GET | `/api/donations/stats` | Public | Impact statistics |
+| `POST` | `/auth/register` | Public | Register as `donor` or `ngo` |
+| `POST` | `/auth/login` | Public | Sign in and receive a JWT |
+| `GET` | `/auth/me` | JWT | Get the current user |
+| `PUT` | `/auth/location` | JWT | Update the user's GeoJSON location |
 
----
+</details>
 
-## 🔌 Socket.io Events
+<details>
+<summary><strong>Donations</strong></summary>
 
-| Event | Direction | Payload |
+| Method | Path | Access | Description |
+|---|---|---|---|
+| `GET` | `/donations/stats` | Public | Get platform impact statistics |
+| `POST` | `/donations` | Donor | Create a donation; accepts multipart form data and optional `image` |
+| `GET` | `/donations/nearby?lat=&lng=` | NGO | Find available donations within 5 km |
+| `GET` | `/donations/my` | Donor | List the donor's donations |
+| `GET` | `/donations/claimed` | NGO | List donations claimed by the NGO |
+| `GET` | `/donations/:id` | JWT | Get one donation |
+| `POST` | `/donations/:id/claim` | NGO | Claim an available donation and generate a QR |
+| `POST` | `/donations/:id/verify-qr` | JWT | Verify `{ "token": "..." }` and record pickup |
+
+</details>
+
+## 🔌 Live events
+
+The Socket.IO client connects to the backend at `http://localhost:5000` during local development.
+
+| Event | Emitted when | Payload summary |
 |---|---|---|
-| `donation:new` | Server → All | Full donation object |
-| `donation:claimed` | Server → All | `{ donationId, claimedBy }` |
-| `donation:pickedup` | Server → All | `{ donationId, quantity }` |
+| `donation:new` | A donor posts food | Donation document |
+| `donation:claimed` | An NGO claims a donation | `donationId`, `claimedBy`, `status` |
+| `donation:pickedup` | Pickup verification succeeds | `donationId`, `quantity`, `unit`, `status` |
+
+## ⚙️ Configuration and deployment
+
+For a deployed frontend, update the backend's `CLIENT_URL` to the frontend origin. If the frontend and API are hosted separately, configure the frontend API/socket URLs in the source before building; the current frontend service uses the local backend URL for Socket.IO.
+
+The app currently saves photos to `backend/uploads`. Use persistent storage for that directory, or move uploads to object storage before deploying to hosts with ephemeral filesystems. A multi-instance backend also needs shared Socket.IO event delivery and shared photo storage.
+
+<details>
+<summary><strong>Production checklist</strong></summary>
+
+- Set a managed MongoDB `MONGO_URI` and a strong private `JWT_SECRET`.
+- Set `CLIENT_URL` to the exact frontend origin allowed by CORS.
+- Set `NODE_ENV=production` and use the host-provided `PORT` where applicable.
+- Build the frontend with `npm run build` and serve its `dist/` output as static files.
+- Configure durable storage for uploaded images.
+- Do not run the seed script on production data.
+- Review socket authentication/room permissions and pickup authorization before exposing the service publicly.
+
+</details>
+
+## 🧰 Tech stack
+
+| Layer | Technologies |
+|---|---|
+| Frontend | React 19, Vite, React Router, Tailwind CSS |
+| Maps and QR | MapLibre GL JS, `html5-qrcode`, `qrcode` |
+| API | Node.js, Express, Mongoose |
+| Database | MongoDB with GeoJSON and 2dsphere indexes |
+| Auth and uploads | JWT, bcryptjs, Multer |
+| Live updates | Socket.IO |
+
+See [STACK_RATIONALE.md](STACK_RATIONALE.md) for the stack choices and alternatives.
+
+## ⚠️ Known limitations
+
+- The demo seeder clears the database collections before inserting sample data.
+- Uploaded images use local disk storage and need persistent storage in deployment.
+- The current Socket.IO server permits clients to request rooms; do not treat room membership as authorization until server-side authentication and room access checks are added.
+- Pickup verification currently requires a valid donation ID and QR token, but the route should be reviewed to ensure only the NGO that claimed the donation can verify it before production use.
+- This repository is an active project; review configuration and security behavior for your deployment before exposing it publicly.
 
 ---
 
-## 🛠️ Tech Stack
+<div align="center">
 
-**Backend:** Node.js · Express · MongoDB · Mongoose · Socket.io · JWT · Multer · QRCode · UUID
+Built to help good food reach people who can use it. 🥗
 
-**Frontend:** React 19 · Vite · Tailwind CSS v4 · Mapbox GL · Socket.io Client · React Router · date-fns · Lucide Icons · react-hot-toast
-=======
-# Food-Rescue-Chain
->>>>>>> b1cac92f5b44e8533f8a707a7fbdf577c3cceb45
+</div>
