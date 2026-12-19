@@ -8,3 +8,5 @@ uploads/*
 !uploads/.gitkeep
 *.log
 .DS_Store
+QnA
+STACK_RATIONALE.md
