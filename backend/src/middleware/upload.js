@@ -1,24 +1,32 @@
 import multer from 'multer';
 import path from 'path';
+import { randomUUID } from 'crypto';
+import { mkdirSync } from 'fs';
+import { fileURLToPath } from 'url';
+
+const uploadDirectory = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../uploads');
+mkdirSync(uploadDirectory, { recursive: true });
 
 const storage = multer.diskStorage({
     destination: (req, file, cb) => {
-        cb(null, 'uploads/');
+        cb(null, uploadDirectory);
     },
     filename: (req, file, cb) => {
-        const uniqueSuffix = `${Date.now()}-${Math.round(Math.random() * 1e9)}`;
-        cb(null, `food-${uniqueSuffix}${path.extname(file.originalname)}`);
+        const extension = file.mimetype === 'image/jpeg' ? '.jpg' : `.${file.mimetype.split('/')[1]}`;
+        cb(null, `food-${randomUUID()}${extension}`);
     },
 });
 
 const fileFilter = (req, file, cb) => {
-    const allowed = /jpeg|jpg|png|webp/;
-    const isValid =
-        allowed.test(path.extname(file.originalname).toLowerCase()) &&
-        allowed.test(file.mimetype);
+    const allowedTypes = new Map([
+        ['.jpg', 'image/jpeg'], ['.jpeg', 'image/jpeg'],
+        ['.png', 'image/png'], ['.webp', 'image/webp'],
+    ]);
+    const extension = path.extname(file.originalname).toLowerCase();
+    const isValid = allowedTypes.get(extension) === file.mimetype;
 
     if (isValid) cb(null, true);
-    else cb(new Error('Only image files are allowed (jpeg, jpg, png, webp)'));
+    else cb(Object.assign(new Error('Only JPEG, PNG, and WEBP images are allowed.'), { status: 400 }));
 };
 
 export const upload = multer({

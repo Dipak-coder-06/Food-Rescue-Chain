@@ -7,10 +7,14 @@ export const register = async (req, res) => {
     try {
         const { name, email, password, role, organization, phone } = req.body;
 
-        if (!name || !email || !password || !role) {
+        if (!name || !email || !password || !role || !['donor', 'ngo'].includes(role)) {
             return res
                 .status(400)
-                .json({ success: false, message: 'All fields are required' });
+                .json({ success: false, message: 'Provide a name, email, password, and valid role (donor or ngo).' });
+        }
+
+        if (typeof password !== 'string' || password.length < 8 || password.length > 128) {
+            return res.status(400).json({ success: false, message: 'Password must be between 8 and 128 characters.' });
         }
 
         const userExists = await User.findOne({ email });
@@ -50,6 +54,9 @@ export const register = async (req, res) => {
         });
     } catch (error) {
         console.error('Register error:', error);
+        if (error.code === 11000) {
+            return res.status(409).json({ success: false, message: 'Email already registered.' });
+        }
         res.status(500).json({ success: false, message: 'Server error' });
     }
 };
@@ -110,10 +117,13 @@ export const updateLocation = async (req, res) => {
     try {
         const { lat, lng } = req.body;
 
-        if (!lat || !lng) {
+        const latitude = Number(lat);
+        const longitude = Number(lng);
+        if (lat == null || lng == null || !Number.isFinite(latitude) || !Number.isFinite(longitude) ||
+            latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180) {
             return res
                 .status(400)
-                .json({ success: false, message: 'lat and lng are required' });
+                .json({ success: false, message: 'Valid latitude and longitude are required.' });
         }
 
         const user = await User.findByIdAndUpdate(
@@ -121,7 +131,7 @@ export const updateLocation = async (req, res) => {
             {
                 location: {
                     type: 'Point',
-                    coordinates: [parseFloat(lng), parseFloat(lat)],
+                    coordinates: [longitude, latitude],
                 },
             },
             { new: true }

@@ -114,9 +114,7 @@ export default function DonationCard({ donation, onAction, actionLabel = 'View D
                             <img src={donation.qrCode} alt="QR Code" style={{ width: 140, height: 140, display: 'block' }} />
                         </div>
                         <p style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 8 }}>
-                            ID: <span style={{ fontFamily: 'monospace', color: 'var(--text-primary)' }}>{donation._id}</span>
-                            <br />
-                            Token: <span style={{ fontFamily: 'monospace', color: 'var(--text-primary)' }}>{donation.qrToken}</span>
+                            This one-time code is redeemed by the NGO that claimed this donation.
                         </p>
                     </div>
                 )}

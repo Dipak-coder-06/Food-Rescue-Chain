@@ -28,6 +28,6 @@ router.post('/', requireRole('donor'), upload.single('image'), createDonation);
 
 router.get('/:id', getDonation);
 router.post('/:id/claim', requireRole('ngo'), claimDonation);
-router.post('/:id/verify-qr', protect, verifyPickup);
+router.post('/:id/verify-qr', requireRole('ngo'), verifyPickup);
 
 export default router;

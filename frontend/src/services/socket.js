@@ -4,10 +4,14 @@ let socket = null;
 
 export const getSocket = () => {
     if (!socket) {
-        socket = io('http://localhost:5000', {
+        const apiUrl = import.meta.env.VITE_API_URL;
+        const socketUrl = import.meta.env.VITE_SOCKET_URL ||
+            (apiUrl ? apiUrl.replace(/\/api\/?$/, '') : window.location.origin);
+        socket = io(socketUrl, {
+            auth: { token: localStorage.getItem('frn_token') },
             transports: ['websocket', 'polling'],
             reconnection: true,
-            reconnectionAttempts: 5,
+            reconnectionAttempts: Infinity,
             reconnectionDelay: 1000,
         });
     }

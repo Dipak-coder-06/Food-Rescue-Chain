@@ -1,5 +1,4 @@
-import { useState, useRef, useCallback } from 'react';
-import { useDonations } from '../../context/DonationContext';
+import { useState, useRef, useCallback, useEffect } from 'react';
 import { QrCode, Camera, X, CheckCircle, Loader2, AlertCircle } from 'lucide-react';
 import toast from 'react-hot-toast';
 import api from '../../services/api';
@@ -12,40 +11,21 @@ export default function QRScanner() {
     const [loading, setLoading] = useState(false);
     const scannerRef = useRef(null);
     const html5QrRef = useRef(null);
+    const processingRef = useRef(false);
 
-    const startScanner = useCallback(async () => {
-        const { Html5QrcodeScanner } = await import('html5-qrcode');
-        setScanning(true);
-
-        setTimeout(() => {
-            html5QrRef.current = new Html5QrcodeScanner(
-                'qr-reader',
-                { fps: 10, qrbox: { width: 250, height: 250 }, aspectRatio: 1.0 },
-                false
-            );
-
-            html5QrRef.current.render(
-                async (decodedText) => {
-                    await html5QrRef.current?.clear();
-                    setScanning(false);
-                    await processQR(decodedText);
-                },
-                (error) => { /* suppress errors */ }
-            );
-        }, 100);
+    useEffect(() => () => {
+        html5QrRef.current?.clear().catch(() => {});
     }, []);
 
-    const stopScanner = useCallback(async () => {
-        try {
-            await html5QrRef.current?.clear();
-        } catch (_) { }
-        setScanning(false);
-    }, []);
-
-    const processQR = async (rawText) => {
+    const processQR = useCallback(async (rawText) => {
         setLoading(true);
         try {
+            if (typeof rawText !== 'string' || rawText.length > 2048) throw new Error('Invalid QR code');
             const payload = JSON.parse(rawText);
+            if (!payload || (payload.version !== undefined && payload.version !== 1) ||
+                typeof payload.donationId !== 'string' || typeof payload.token !== 'string') {
+                throw new Error('Unsupported or invalid pickup QR code');
+            }
             const { donationId, token } = payload;
 
             if (!donationId || !token) throw new Error('Invalid QR code');
@@ -54,12 +34,56 @@ export default function QRScanner() {
             setResult({ success: true, donation: data.donation });
             toast.success('✅ Pickup verified successfully!');
         } catch (err) {
-            setResult({ success: false, message: err.response?.data?.message || 'Invalid or already used QR code' });
+            setResult({ success: false, message: err.response?.data?.message || err.message || 'Invalid or already used QR code' });
             toast.error('QR verification failed');
         } finally {
             setLoading(false);
         }
-    };
+    }, []);
+
+    const startScanner = useCallback(async () => {
+        if (loading || scanning) return;
+        try {
+            const { Html5QrcodeScanner } = await import('html5-qrcode');
+            setScanning(true);
+            window.setTimeout(() => {
+                try {
+                    html5QrRef.current = new Html5QrcodeScanner(
+                        'qr-reader',
+                        { fps: 10, qrbox: { width: 250, height: 250 }, aspectRatio: 1.0 },
+                        false
+                    );
+                    html5QrRef.current.render(
+                        async (decodedText) => {
+                            if (processingRef.current) return;
+                            processingRef.current = true;
+                            try {
+                                await html5QrRef.current?.clear();
+                                setScanning(false);
+                                await processQR(decodedText);
+                            } finally {
+                                processingRef.current = false;
+                            }
+                        },
+                        () => { /* no QR found in this frame */ }
+                    );
+                } catch {
+                    setScanning(false);
+                    toast.error('Could not start the camera. Check camera permission and try again.');
+                }
+            }, 100);
+        } catch {
+            setScanning(false);
+            toast.error('Could not start the camera. Check camera permission and try again.');
+        }
+    }, [loading, scanning, processQR]);
+
+    const stopScanner = useCallback(async () => {
+        try {
+            await html5QrRef.current?.clear();
+        } catch { /* camera may have stopped already */ }
+        setScanning(false);
+    }, []);
 
     const handleManualVerify = async () => {
         if (!manualDonId || !manualInput) {
@@ -238,7 +262,7 @@ export default function QRScanner() {
                             />
                             <input
                                 className="input-field"
-                                placeholder="QR Token (UUID)"
+                                placeholder="One-time QR token (64 characters)"
                                 value={manualInput}
                                 onChange={(e) => setManualInput(e.target.value)}
                             />

@@ -6,6 +6,11 @@ import path from 'path';
 
 dotenv.config();
 
+if (process.env.NODE_ENV === 'production') {
+    console.error('Refusing to run the destructive demo seed in production.');
+    process.exit(1);
+}
+
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 // ─── Inline schemas (to keep seed self-contained) ─────────────────────────────
@@ -188,6 +193,7 @@ async function seed() {
 
     } catch (err) {
         console.error('❌ Seed error:', err.message);
+        process.exitCode = 1;
     } finally {
         await mongoose.disconnect();
     }

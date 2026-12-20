@@ -74,9 +74,10 @@ const donationSchema = new mongoose.Schema(
         qrCode: {
             type: String, // base64 QR code
         },
-        qrToken: {
-            type: String, // UUID token embedded in QR
-        },
+        // SHA-256 digest of the one-time bearer token. Legacy qrToken values
+        // remain readable during migration and are cleared after redemption.
+        qrTokenHash: { type: String, select: false },
+        qrToken: { type: String, select: false },
         verifiedPickup: {
             type: Boolean,
             default: false,

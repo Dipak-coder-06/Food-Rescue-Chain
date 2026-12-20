@@ -56,7 +56,7 @@ Good food is often discarded while nearby communities need it. Food Rescue Netwo
 | 📍 Nearby discovery | Stores locations as GeoJSON and uses MongoDB's `2dsphere` index to find donations within 5 km. |
 | ⚡ Live updates | Socket.IO sends donation, claim, and pickup events to connected clients. |
 | 🔒 Claim protection | A conditional database update lets only one NGO move an available donation into the claimed state. |
-| 📷 Pickup verification | A UUID token is encoded in a QR code and checked by the API when scanned. |
+| 📷 Pickup verification | A one-time, high-entropy token is encoded in a QR code; only the assigned NGO can redeem it. |
 | ⏳ Food freshness | Donations expire four hours after their cooked time; expired food is excluded from the available feed. |
 | 📊 Impact summaries | Dashboards display donation and pickup totals, food saved, estimated CO₂ reduction, and NGO rankings. |
 | 🖼️ Food photos | Donors can attach an image; uploads are limited to 5 MB and JPEG, PNG, or WEBP. |
@@ -217,7 +217,7 @@ All routes are prefixed with `/api`. Protected routes expect `Authorization: Bea
 | `GET` | `/donations/claimed` | NGO | List donations claimed by the NGO |
 | `GET` | `/donations/:id` | JWT | Get one donation |
 | `POST` | `/donations/:id/claim` | NGO | Claim an available donation and generate a QR |
-| `POST` | `/donations/:id/verify-qr` | JWT | Verify `{ "token": "..." }` and record pickup |
+| `POST` | `/donations/:id/verify-qr` | NGO that claimed the donation | Atomically redeem `{ "token": "..." }` once and record pickup |
 
 </details>
 
@@ -233,9 +233,18 @@ The Socket.IO client connects to the backend at `http://localhost:5000` during l
 
 ## ⚙️ Configuration and deployment
 
-For a deployed frontend, update the backend's `CLIENT_URL` to the frontend origin. If the frontend and API are hosted separately, configure the frontend API/socket URLs in the source before building; the current frontend service uses the local backend URL for Socket.IO.
+For production, set backend `MONGO_URI`, `JWT_SECRET` (at least 32 characters), `CLIENT_URL` (the allowed frontend origin), `NODE_ENV=production`, and the platform's `PORT`. Startup fails if the production secrets and origin are missing. The API waits for MongoDB before listening, and `/api/health` returns HTTP 503 until the database is connected.
 
-The app currently saves photos to `backend/uploads`. Use persistent storage for that directory, or move uploads to object storage before deploying to hosts with ephemeral filesystems. A multi-instance backend also needs shared Socket.IO event delivery and shared photo storage.
+If the frontend and API use different origins, set these at frontend build time:
+
+```dotenv
+VITE_API_URL=https://api.example.com/api
+VITE_SOCKET_URL=https://api.example.com
+```
+
+`VITE_SOCKET_URL` is optional when `VITE_API_URL` is set; the socket origin is derived from the API URL. When frontend and API share an origin, both can be omitted. The backend `CLIENT_URL` may contain comma-separated exact origins.
+
+Photos are saved to `backend/uploads` (resolved relative to the backend source). Mount durable storage there, or replace disk storage with an object store before using ephemeral or multi-instance hosts. Multi-instance backends also require a shared Socket.IO adapter and shared upload storage.
 
 <details>
 <summary><strong>Production checklist</strong></summary>
@@ -246,7 +255,10 @@ The app currently saves photos to `backend/uploads`. Use persistent storage for 
 - Build the frontend with `npm run build` and serve its `dist/` output as static files.
 - Configure durable storage for uploaded images.
 - Do not run the seed script on production data.
-- Review socket authentication/room permissions and pickup authorization before exposing the service publicly.
+- Socket connections require a valid JWT and are assigned role and user rooms by the server; arbitrary room joins are not supported.
+- Use HTTPS for the frontend and API, and configure the hosting platform to serve SPA routes by falling back to `index.html`.
+- Use a durable upload volume or object storage and a shared Socket.IO adapter when running more than one API instance.
+- Run `npm test` in `backend/`, plus `npm run lint` and `npm run build` in `frontend/`, before release.
 
 </details>
 
@@ -267,8 +279,7 @@ See [STACK_RATIONALE.md](STACK_RATIONALE.md) for the stack choices and alternati
 
 - The demo seeder clears the database collections before inserting sample data.
 - Uploaded images use local disk storage and need persistent storage in deployment.
-- The current Socket.IO server permits clients to request rooms; do not treat room membership as authorization until server-side authentication and room access checks are added.
-- Pickup verification currently requires a valid donation ID and QR token, but the route should be reviewed to ensure only the NGO that claimed the donation can verify it before production use.
+- Pickup QR tokens are random, one-time bearer credentials stored as SHA-256 digests. The QR remains visible only to the donor and the NGO that claimed it, and verification is limited to that NGO.
 - This repository is an active project; review configuration and security behavior for your deployment before exposing it publicly.
 
 ---

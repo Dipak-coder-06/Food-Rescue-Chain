@@ -13,17 +13,18 @@ export const AuthProvider = ({ children }) => {
     // Load user from local storage on mount
     useEffect(() => {
         const token = localStorage.getItem('frn_token');
-        const savedUser = localStorage.getItem('frn_user');
-
-        if (token && savedUser) {
-            try {
-                setUser(JSON.parse(savedUser));
-            } catch (_) {
+        if (token) {
+            api.get('/auth/me').then(({ data }) => {
+                setUser(data.user);
+                localStorage.setItem('frn_user', JSON.stringify(data.user));
+            }).catch(() => {
                 localStorage.removeItem('frn_token');
                 localStorage.removeItem('frn_user');
-            }
+            }).finally(() => setLoading(false));
+        } else {
+            localStorage.removeItem('frn_user');
+            setLoading(false);
         }
-        setLoading(false);
     }, []);
 
     const login = async (email, password) => {

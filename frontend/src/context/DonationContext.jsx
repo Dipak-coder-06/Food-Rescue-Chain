@@ -43,7 +43,7 @@ export const DonationProvider = ({ children }) => {
             fetchStats();
         });
 
-        socket.on('donation:claimed', ({ donationId, claimedBy }) => {
+        socket.on('donation:claimed', ({ donationId }) => {
             // Remove from available list for NGOs
             setDonations((prev) => prev.filter((d) => d._id !== donationId));
             // Update status in my donations for donors
@@ -52,6 +52,15 @@ export const DonationProvider = ({ children }) => {
                     d._id === donationId ? { ...d, status: 'claimed' } : d
                 )
             );
+            if (user.role === 'donor') {
+                // Retrieve the QR through the owner-authorized endpoint; the
+                // global socket event never carries the bearer credential.
+                api.get(`/donations/${donationId}`).then(({ data }) => {
+                    setMyDonations((prev) => prev.map((d) =>
+                        d._id === donationId ? data.donation : d
+                    ));
+                }).catch((error) => console.error('Failed to load pickup QR:', error));
+            }
             fetchStats();
         });
 
@@ -74,10 +83,10 @@ export const DonationProvider = ({ children }) => {
             socket.off('donation:claimed');
             socket.off('donation:pickedup');
         };
-    }, [user]);
+    }, [user, fetchStats]);
 
     const fetchNearbyDonations = useCallback(async (lat, lng) => {
-        if (!lat || !lng) return;
+        if (lat == null || lng == null) return;
         setLoadingDonations(true);
         try {
             const { data } = await api.get(`/donations/nearby?lat=${lat}&lng=${lng}`);
