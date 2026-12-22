@@ -5,6 +5,7 @@ import { useAuth } from '../../context/AuthContext';
 import { formatDistanceToNow, differenceInMinutes } from 'date-fns';
 import { X, MapPin, Package, Clock, Phone, Loader2, Utensils } from 'lucide-react';
 import toast from 'react-hot-toast';
+import { getAssetUrl } from '../../services/api';
 
 // Use open-source maplibre-gl
 // Dark OSM raster style (works without any tile access token)
@@ -275,7 +276,7 @@ export default function DonationMap() {
                     {/* Image */}
                     {selectedDonation.imageUrl && (
                         <img
-                            src={selectedDonation.imageUrl}
+                            src={getAssetUrl(selectedDonation.imageUrl)}
                             alt={selectedDonation.foodType}
                             style={{ width: '100%', height: 160, objectFit: 'cover' }}
                         />

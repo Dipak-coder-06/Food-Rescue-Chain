@@ -5,6 +5,15 @@ const api = axios.create({
     headers: { 'Content-Type': 'application/json' },
 });
 
+// Resolve API-hosted uploads when the frontend and API use different origins.
+export const getAssetUrl = (url) => {
+    if (!url || /^(https?:)?\/\//i.test(url) || url.startsWith('data:')) return url;
+    const apiUrl = import.meta.env.VITE_API_URL;
+    if (!apiUrl) return url;
+    const apiOrigin = apiUrl.replace(/\/api\/?$/, '');
+    return `${apiOrigin}${url.startsWith('/') ? '' : '/'}${url}`;
+};
+
 // Attach JWT on every request
 api.interceptors.request.use((config) => {
     const token = localStorage.getItem('frn_token');

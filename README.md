@@ -111,7 +111,7 @@ The seed script creates demo users and example donations near Bangalore.
 
 ### 1. Configure the backend
 
-Create `backend/.env`:
+Copy `backend/.env.example` to `backend/.env`:
 
 ```dotenv
 MONGO_URI=mongodb://localhost:27017/food-rescue
@@ -233,7 +233,7 @@ The Socket.IO client connects to the backend at `http://localhost:5000` during l
 
 ## ⚙️ Configuration and deployment
 
-For production, set backend `MONGO_URI`, `JWT_SECRET` (at least 32 characters), `CLIENT_URL` (the allowed frontend origin), `NODE_ENV=production`, and the platform's `PORT`. Startup fails if the production secrets and origin are missing. The API waits for MongoDB before listening, and `/api/health` returns HTTP 503 until the database is connected.
+For production, set backend `MONGO_URI`, `JWT_SECRET` (at least 32 characters), `CLIENT_URL` (the allowed frontend origin), `NODE_ENV=production`, and the platform's `PORT`. Startup fails if the production secrets and origin are missing. The API waits for MongoDB before listening, and `/api/health` returns HTTP 503 until the database is connected. `backend/.env.example` and `frontend/.env.example` document the local and hosted settings; copy them as needed and never commit real secrets.
 
 If the frontend and API use different origins, set these at frontend build time:
 
@@ -245,6 +245,8 @@ VITE_SOCKET_URL=https://api.example.com
 `VITE_SOCKET_URL` is optional when `VITE_API_URL` is set; the socket origin is derived from the API URL. When frontend and API share an origin, both can be omitted. The backend `CLIENT_URL` may contain comma-separated exact origins.
 
 Photos are saved to `backend/uploads` (resolved relative to the backend source). Mount durable storage there, or replace disk storage with an object store before using ephemeral or multi-instance hosts. Multi-instance backends also require a shared Socket.IO adapter and shared upload storage.
+
+When `VITE_API_URL` points to a separate API origin, uploaded photo paths are resolved against that API host. The Vercel configuration in `frontend/vercel.json` routes client-side app paths back to `index.html`.
 
 <details>
 <summary><strong>Production checklist</strong></summary>

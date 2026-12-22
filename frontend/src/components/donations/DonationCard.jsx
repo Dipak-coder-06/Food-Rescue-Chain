@@ -1,5 +1,6 @@
 import { formatDistanceToNow, differenceInMinutes } from 'date-fns';
 import { MapPin, Clock, Package, Utensils, ChevronRight, Flame } from 'lucide-react';
+import { getAssetUrl } from '../../services/api';
 
 const unitLabel = { kg: 'kg', plates: 'plates', boxes: 'boxes', liters: 'L' };
 
@@ -55,7 +56,7 @@ export default function DonationCard({ donation, onAction, actionLabel = 'View D
             }}>
                 {hasImage ? (
                     <img
-                        src={donation.imageUrl}
+                        src={getAssetUrl(donation.imageUrl)}
                         alt={donation.foodType}
                         style={{ width: '100%', height: '100%', objectFit: 'cover', opacity: 0.7 }}
                     />
